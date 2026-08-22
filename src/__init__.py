@@ -1,0 +1,3 @@
+"""
+ChainVote Core Package
+"""
