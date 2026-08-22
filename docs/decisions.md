@@ -16,6 +16,7 @@
 - [ADR-006: Client Integrity Verification — Benaloh Interactive Challenge for Cast-as-Intended](#adr-006-client-integrity-verification--benaloh-interactive-challenge-for-cast-as-intended)
 - [ADR-007: Recommended Technology Stack for Prototype Implementation](#adr-007-recommended-technology-stack-for-prototype-implementation)
 - [ADR-008: Mock Identity Architecture — Strict Isolation from Real Government Systems](#adr-008-mock-identity-architecture--strict-isolation-from-real-government-systems)
+- [ADR-009: Anonymous Credential Protocol — RFC 9474 RSABSSA & Deterministic Nullifier Specification](#adr-009-anonymous-credential-protocol--rfc-9474-rsabssa--deterministic-nullifier-specification)
 
 ---
 
@@ -115,3 +116,38 @@
 * **Rationale:**
   - Protects real citizen privacy and eliminates compliance/legal risks.
   - Allows full reproducible testing of edge cases (e.g. high-concurrency token issuance, simulated voter fraud, trustee collusion).
+
+---
+
+### ADR-009: Anonymous Credential Protocol — RFC 9474 RSABSSA & Deterministic Nullifier Specification
+
+* **Status:** Accepted (Phase 3A Final Cryptographic Decision)
+* **Context:** The system requires an anonymous voting credential issuance mechanism bridging the Identity Realm and Ballot Realm while enforcing strict one-person-one-credential constraints and mathematical unlinkability.
+* **Decision:**
+  1. **Standardized Blind Signature Scheme:** Implement **RFC 9474 RSABSSA** (specifically official ciphersuite **`RSABSSA-SHA384-PSSZERO-Deterministic`** with 4096-bit RSA keys).
+     - Key parameters: RSA-4096 ($|N| = 4096\text{ bits}$, $e = 65537$, $emBits = 4095$).
+     - Hash function: SHA-384 with MGF1-SHA384.
+     - PSS Salt Length: $sLen = 0$ (`PSSZERO`, deterministic EMSA-PSS encoding per RFC 8017 Section 9.1.1).
+     - Message Preparation: `PrepareIdentity` (`Deterministic`), validated because the canonical token $T$ embeds 512 bits of fresh CSPRNG entropy ($TokenID \parallel NullifierSeed$), exceeding the required threshold.
+     - Verification: The unblinded signature $s$ is directly verified using standard off-the-shelf library RSASSA-PSS verifiers (`RSASSA-PSS-VERIFY` with `MGF1(SHA-384)` and `salt_length = 0`).
+  2. **Credential Structure ($T$):** Packed using deterministic length-prefixed binary encoding containing `version` (uint8), `election_id` (length-prefixed UTF-8), `constituency_code` (length-prefixed UTF-8), `token_id` (256-bit CSPRNG), and `nullifier_seed` (256-bit CSPRNG).
+  3. **Nullifier Formula:** Derived deterministically without central server key escrow:
+     $$Nullifier = \text{SHA-256}(\text{"ChainVote-Nullifier-v1:"} \parallel \text{uint16\_be}(\text{len}(\text{election\_id})) \parallel \text{election\_id} \parallel \text{nullifier\_seed})$$
+  4. **Concurrency & Double-Issuance Control:**
+     - *SQLite Prototype:* Enforce single credential issuance per voter per election using SQLite `BEGIN IMMEDIATE` transaction locking combined with an RDBMS `UNIQUE(voter_id, election_id)` constraint.
+     - *PostgreSQL Production:* Enforce row-level `SELECT ... FOR UPDATE` locks within `SERIALIZABLE` transactions.
+     - *Idempotency:* Safe retransmission returns cached $s'$ if and only if `blinded_token_hash == SHA256(m')`.
+  5. **Cryptographic Realism & Library Demarcation:**
+     - Key generation, loading, SHA-384 hashing, and RSASSA-PSS verification are provided directly by standard `cryptography` libraries.
+     - Protocol-layer blinding ($m \cdot r^e \pmod N$), blind signing ($(m')^d \pmod N$), unblinding ($s' \cdot r^{-1} \pmod N$), and EMSA-PSS formatting are protocol-layer components and classified as **HIGH RISK** requiring strict property-based testing.
+     - RFC 9474 is an IRTF/CFRG Informational RFC, not an Internet Standards Track RFC. Adherence to RFC 9474 provides state-of-the-art cryptographic alignment (used in Privacy Pass) but does not alone constitute production readiness.
+* **Alternatives Evaluated and Rejected:**
+  - *Custom RSA-FDH (Ad-hoc):* Rejected in favor of RFC 9474 because custom Full Domain Hash rejection loops require bespoke non-standard verifiers, whereas RFC 9474 produces signatures verifiable by standard, audited RSASSA-PSS library APIs.
+  - *Blind Schnorr Signatures:* Rejected due to severe unforgeability vulnerabilities under concurrent asynchronous network execution (Wagner's ROS polynomial-time attack), lack of standardized high-level Python library support, and multi-round stateful communication requirements.
+  - *Centralized Server HMAC Nullifier ($Nullifier = \text{HMAC}(K_{\text{server}}, T)$):* Rejected because it introduces a single point of failure and centralized secret key dependency that prevents independent public verification of nullifier derivations by third-party auditors.
+  - *zk-SNARK Anonymous Credentials (Semaphore / BBS+):* Deferred to future advanced research phases due to trusted setup requirements and heavy client-side proof generation circuits.
+* **Rationale:**
+  - RFC 9474 RSABSSA provides clean 2-message round complexity, provable one-more unforgeability under standard RSA hardness, and direct interoperability with standard RSA-PSS verification implementations.
+
+
+
