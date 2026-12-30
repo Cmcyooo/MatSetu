@@ -12,6 +12,7 @@ from src.common.database import init_db, SessionLocal
 from src.identity.services.voter_service import VoterService
 from src.identity.api.auth_router import auth_router
 from src.identity.api.voter_router import voter_router, audit_router
+from src.identity.api.credential_router import credential_router
 from src.common.exceptions import ChainVoteError
 
 
@@ -81,6 +82,7 @@ async def chainvote_exception_handler(request: Request, exc: ChainVoteError):
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(voter_router, prefix="/api/v1")
 app.include_router(audit_router, prefix="/api/v1")
+app.include_router(credential_router, prefix="/api/v1")
 
 
 @app.get(
@@ -94,7 +96,7 @@ def root():
         "system": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "status": "HEALTHY",
-        "realm": "IDENTITY_REALM_ONLY",
+        "realm": "IDENTITY_REALM + CREDENTIAL_ISSUER (Phase 3B)",
         "ballot_functionality_active": False,
         "disclaimer": (
             "RESEARCH PROTOTYPE ONLY - NO LIVE GOVERNMENT SYSTEM INTEGRATION - SYNTHETIC DATA ONLY"

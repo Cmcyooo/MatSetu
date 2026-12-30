@@ -121,7 +121,7 @@ The table below outlines the highest-risk technical and cryptographic components
 
 | Component / Mechanism | Correctness & Implementation Challenges | Required Testing & Review Protocols |
 | :--- | :--- | :--- |
-| **Blind Signature Implementation** | Timing attacks, padding oracle flaws, improper blinding factor sampling in $\mathbb{Z}_N^*$. | Standard RSA-FDH / Blind Schnorr, constant-time execution benchmarks, cryptographic audits. |
+| **Blind Signature Implementation** | Timing attacks, padding oracle flaws, improper blinding factor sampling in $\mathbb{Z}_N^*$. | RFC 9474 RSABSSA (`RSABSSA-SHA384-PSSZERO-Deterministic`, RSA-4096) and standard RSASSA-PSS verification, constant-time execution benchmarks, cryptographic audits. |
 | **Anonymous Credential Lifecycle** | Race conditions in token issuance flags, token replay, nullifier collisions across elections. | Atomic serializable database transactions, double-spend concurrency tests. |
 | **Homomorphic Encryption** | Group encoding inconsistencies, small subgroup attacks, point conversion errors in ElGamal. | Property-based tests (`Hypothesis`), established curve libraries (Ristretto255/Secp256k1). |
 | **NIZK Proofs** | Fiat-Shamir transcript vulnerabilities, missing public parameter bindings, unsound CDS OR proofs. | Strict Fiat-Shamir transcript bindings, malformed proof fuzzing, negative test suites. |
@@ -149,6 +149,7 @@ The technical foundation for ChainVote is documented across dedicated architectu
 | 🆔 [docs/identity-architecture.md](docs/identity-architecture.md) | **Phase 2:** Identity Realm architecture, mock database schemas, and airgap design |
 | 🔑 [docs/authentication-model.md](docs/authentication-model.md) | **Phase 2:** Argon2id parameters, TOTP MFA challenge flow, session lifecycle, and brute-force controls |
 | 🛡️ [docs/phase-2-security-review.md](docs/phase-2-security-review.md) | **Phase 2:** Security and threat review, credential evaluation, and privacy boundary audit |
+| 🪪 [docs/anonymous-credential-protocol.md](docs/anonymous-credential-protocol.md) | **Phase 3A/3B:** RFC 9474 RSABSSA anonymous credential protocol, nullifier construction, and issuer contract |
 
 ---
 
@@ -181,7 +182,7 @@ The interactive Swagger API documentation is available at:
 ### 8.3 Running the Automated Test Suite
 
 ```bash
-# Run the complete test suite (36 unit, integration, and privacy boundary tests)
+# Run the complete test suite (79 unit, integration, cryptographic, concurrency, and privacy boundary tests)
 python -m pytest -v
 ```
 
@@ -200,6 +201,8 @@ python -m pytest -v
 | `GET` | `/api/v1/voter/eligibility` | Evaluate eligibility for authenticated voter | Bearer Token |
 | `GET` | `/api/v1/voter/eligibility/{voter_id}` | Administrative eligibility lookup by ID | None |
 | `GET` | `/api/v1/audit/logs` | Query sanitized security telemetry logs | None |
+| `GET` | `/api/v1/credentials/issuer-key` | Fetch issuer RSA public key (N, e), ciphersuite, and SHA-256 fingerprint | None |
+| `POST` | `/api/v1/credentials/issue` | Issue one RFC 9474 RSABSSA blind signature per voter per election (idempotent on identical blinded message) | Bearer Token |
 
 ---
 
@@ -209,8 +212,10 @@ python -m pytest -v
   - Complete technical specifications, security models, privacy proofs, and ADRs.
 - [x] **Phase 2: Identity, Registration & Authentication Subsystem** *(Complete & Verified)*
   - Synthetic mock voter registration, Argon2id hashing, RFC 6238 TOTP MFA, session tokens, brute-force defenses, and strict domain privacy isolation.
-- [ ] **Phase 3: Core Cryptographic Engine & Anonymous Credentials**
-  - Chaum blind signatures, anonymous token issuance, homomorphic ElGamal encryption, and NIZK proofs.
+- [ ] **Phase 3: Core Cryptographic Engine & Anonymous Credentials** *(Partially Complete — 3A & 3B done)*
+  - [x] **Phase 3A:** RFC 9474 RSABSSA protocol specification, credential structure, canonical serialization, and deterministic nullifier construction.
+  - [x] **Phase 3B:** Anonymous credential issuer — `RSABSSA-SHA384-PSSZERO-Deterministic` blind signatures (RSA-4096), `credential_issuances` ledger with `UNIQUE(voter_id, election_id)`, issuer-key and issuance endpoints, and RFC 9474 A.4 vector + concurrency/idempotency/privacy tests.
+  - [ ] Homomorphic ElGamal encryption, NIZK proofs, and ballot tracking engine.
 - [ ] **Phase 4: Merkle Bulletin Board & Nullifier Store**
   - Append-only cryptographic Merkle Tree ledger, inclusion proof generator, and double-voting prevention.
 - [ ] **Phase 5: Decoupled Backend Microservices**

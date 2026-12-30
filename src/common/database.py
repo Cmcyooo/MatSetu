@@ -37,5 +37,6 @@ def init_db() -> None:
     import src.identity.models.voter  # noqa: F401
     import src.identity.models.session  # noqa: F401
     import src.identity.models.audit_log  # noqa: F401
+    import src.identity.models.credential_issuance  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
